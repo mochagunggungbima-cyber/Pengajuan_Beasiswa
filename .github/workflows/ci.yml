@@ -1,0 +1,99 @@
+name: Java CI - Pengajuan Beasiswa
+
+on:
+  push:
+    branches:
+      - main
+      - master
+      - "feature/**"
+  pull_request:
+    branches:
+      - main
+      - master
+      - "feature/**"
+
+jobs:
+  lint:
+    name: Lint & Style Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cek konvensi nama file Java (PascalCase)
+        run: |
+          invalid_names=$(find src -name "*.java" -exec basename {} \; | grep -Ev '^[A-Z][A-Za-z0-9]*\.java$' || true)
+          if [ -n "$invalid_names" ]; then
+            echo "Nama file Java tidak sesuai PascalCase:"
+            echo "$invalid_names"
+            exit 1
+          fi
+          echo "Konvensi penamaan file Java valid."
+
+      - name: Cek trailing whitespace dan karakter tab pada file Java
+        run: |
+          if grep -rnE "[[:blank:]]+$" src/; then
+            echo "Ditemukan trailing whitespace pada kode sumber Java."
+            exit 1
+          fi
+          if grep -rn $'\t' src/; then
+            echo "Ditemukan karakter tab pada kode sumber Java (gunakan 4 spasi)."
+            exit 1
+          fi
+          echo "Pengecekan gaya kode dasar lulus."
+
+  test:
+    name: Compile & Unit Test
+    runs-on: ubuntu-latest
+    needs: lint
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 21 (LTS)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Compile source dan unit test
+        run: |
+          mkdir -p out
+          javac -encoding UTF-8 -d out $(find src/main/java src/test/java -name "*.java")
+
+      - name: Jalankan unit test dengan assertions (-ea)
+        run: java -ea -cp out beasiswa.PengajuanBeasiswaServiceTest
+
+  build-and-package:
+    name: Build, Verify Runtime & Package JAR
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 21 (LTS)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Compile aplikasi utama
+        run: |
+          mkdir -p out
+          javac -encoding UTF-8 -d out $(find src/main/java -name "*.java")
+
+      - name: Verifikasi runtime Main
+        run: java -cp out beasiswa.Main
+
+      - name: Paketkan artefak JAR ke dist/
+        run: |
+          mkdir -p dist
+          jar --create --file dist/pengajuan-beasiswa.jar --main-class beasiswa.Main -C out .
+          java -jar dist/pengajuan-beasiswa.jar
+
+      - name: Upload artefak JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: pengajuan-beasiswa-jar
+          path: dist/pengajuan-beasiswa.jar
