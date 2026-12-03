@@ -1,0 +1,15 @@
+# Build outputs
+out/
+dist/
+*.class
+*.jar
+
+# Environment & secrets
+.env
+.env.*
+
+# IDE & OS files
+.idea/
+.vscode/
+*.iml
+.DS_Store
