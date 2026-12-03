@@ -93,17 +93,78 @@ java -jar dist/pengajuan-beasiswa.jar
 
 ---
 
-## 5. Panduan Singkat Skenario Demo 5 Menit
+## 5. Panduan & Rundown Presentasi 5 Menit
 
-1. **Menit 0:00 – 1:00 (Konteks & Traceability SRS)**:
-   - Tunjukkan dokumen SRS (`UC-03`, `FR-BEA-03`, `FR-BEA-04`, `BR-01`–`BR-04`) dan tabel *Traceability Matrix* pada `README.md`.
-   - Jelaskan struktur arsitektur berlapis (`model`, `repository`, `service`, `controller`) dan pemisahan tanggung jawab.
-2. **Menit 1:00 – 2:30 (Walkthrough Kode & Kontrak API)**:
-   - Buka `PengajuanBeasiswaService.java` untuk memperlihatkan urutan validasi `BR-03` -> `BR-04` -> `BR-02` -> `BR-01` -> `FR-BEA-04` -> `FR-BEA-03` dan pembuatan nomor registrasi `BEA-YYYY-00001`.
-   - Tunjukkan `docs/api-contract.md` sebagai pemetaan ke endpoint REST `POST /api/v1/pengajuan` dan `GET /api/v1/pengajuan?status=...`.
-3. **Menit 2:30 – 4:00 (Eksekusi Live Unit Test & Demo Program)**:
-   - Jalankan `javac` dan `java -ea -cp out beasiswa.PengajuanBeasiswaServiceTest` di terminal untuk membuktikan seluruh skenario pengujian lulus.
-   - Jalankan `java -cp out beasiswa.Main` untuk memperlihatkan output `[201 CREATED]`, `[400 BAD_REQUEST]` (gagal `BR-01` & `FR-BEA-03`), dan `[200 OK]` rekap pengajuan berstatus `DIAJUKAN`.
-4. **Menit 4:00 – 5:00 (GitFlow & Pipeline CI)**:
-   - Tunjukkan grafik branching `git log --graph --oneline --all` dari `feature/pengajuan-beasiswa` yang di-merge ke `main`.
-   - Tunjukkan `.github/workflows/ci.yml` yang menjalankan tahapan **Lint -> Test -> Build & Package**.
+### A. Persiapan Sebelum Maju
+Siapkan **2 jendela** saja agar demo cepat dan tidak bingung pindah layar:
+1. **VS Code** (buka folder `Pengajuan_Beasiswa`) dengan tab siap pakai:
+   - `README.md`
+   - `src/main/java/beasiswa/service/PengajuanBeasiswaService.java`
+   - `src/main/java/beasiswa/Main.java`
+   - `src/test/java/beasiswa/PengajuanBeasiswaServiceTest.java`
+   - `docs/api-contract.md` dan `.github/workflows/ci.yml`
+2. **Browser**: Halaman GitHub repository (`Code`, `Commits` / `Network`, dan tab `Actions`).
+
+---
+
+### B. Alur Data, Cara Mengisi Input, dan Proses Validasi (UC-03)
+
+Saat menjelaskan cara kerja aplikasi di `Main.java` / `PengajuanBeasiswaService.java`, alurnya adalah:
+
+1. **Inisialisasi Layanan**:
+   - Buat repository (`InMemoryPengajuanRepository`), tentukan batas waktu (`LocalDateTime deadline`), lalu inisialisasi `PengajuanBeasiswaService(repository, deadline)` dan `PengajuanController(service)`.
+2. **Pengisian Data Mahasiswa (`Mahasiswa`)**:
+   ```java
+   Mahasiswa mhs = new Mahasiswa(
+       "2541070601",               // nim: 8-10 digit angka (BR-04)
+       "Moch. Agung Bima Ardian",  // nama: tidak boleh kosong
+       3.78,                       // ipk: rentang 3.00 - 4.00 (FR-BEA-04)
+       true,                       // aktifKuliah: wajib true (BR-02)
+       false                       // punyaBeasiswaAktif: wajib false (BR-01)
+   );
+   ```
+3. **Pengisian Data Berkas (`DokumenBerkas`)**:
+   ```java
+   DokumenBerkas berkas = new DokumenBerkas(
+       "berkas_beasiswa_bima.pdf", // namaFile: tidak boleh kosong
+       "PDF",                      // ekstensi: wajib PDF, JPG, atau JPEG (FR-BEA-03)
+       1_250_000L                  // ukuranBytes: > 0 dan <= 2_097_152 (2 MB)
+   );
+   ```
+4. **Pengiriman & Proses Validasi (`controller.submitPengajuan(...)`)**:
+   - Input `programBeasiswa`, `catatan`, dan `waktuPengajuan` dikirim ke `PengajuanController` -> diteruskan ke `PengajuanBeasiswaService.submitPengajuan(...)`.
+   - Service memvalidasi secara berurutan:
+     1. Kelengkapan input dasar (tidak null/kosong)
+     2. `BR-03`: `waktuPengajuan` tidak melewati `deadlinePendaftaran`
+     3. `BR-04`: `nim` sesuai regex `\d{8,10}`
+     4. `BR-02`: `aktifKuliah == true`
+     5. `BR-01`: `punyaBeasiswaAktif == false` (cegah *double funding*)
+     6. `FR-BEA-04`: `3.00 <= ipk <= 4.00`
+     7. `FR-BEA-03`: berkas berformat `PDF`/`JPG`/`JPEG` dan ukuran `1` s.d. `2_097_152` bytes
+   - **Jika gagal**: melempar `ValidasiPengajuanException` -> controller mengembalikan `[400 BAD_REQUEST]` beserta kode aturan (`BR-01`, `FR-BEA-03`, dll.) dan data **tidak disimpan**.
+   - **Jika lolos**: generate nomor registrasi unik `BEA-YYYY-00001`, set status `DIAJUKAN`, simpan ke `PengajuanRepository`, lalu controller mengembalikan `[201 CREATED]`.
+5. **Rekap Data (`controller.listPengajuan(StatusPengajuan.DIAJUKAN)`)**:
+   - Mengambil daftar pengajuan berdasarkan status dan mengembalikan `[200 OK]` beserta total dan rincian pendaftar.
+
+---
+
+### C. Rundown Menit demi Menit (Total 5 Menit)
+
+| Waktu | Fokus & File Dibuka | Aksi & Poin Presentasi |
+| :---: | :--- | :--- |
+| **0:00 – 0:45** | `README.md` | Perkenalan singkat. Tunjukkan **Traceability Matrix** (`UC-03`, `FR-BEA-03`, `FR-BEA-04`, `BR-01`–`BR-04` -> class Java -> unit test) dan struktur 4 layer (`model`, `repository`, `service`, `controller`). |
+| **0:45 – 2:00** | `PengajuanBeasiswaService.java` & `docs/api-contract.md` | Jelaskan alur pengisian data (`Mahasiswa`, `DokumenBerkas`) dan urutan validasi di `submitPengajuan` hingga terbit nomor registrasi `BEA-YYYY-00001`. Tunjukkan pemetaan kontrak ke REST `POST /api/v1/pengajuan` dan `GET /api/v1/pengajuan?status=...`. |
+| **2:00 – 3:00** | `PengajuanBeasiswaServiceTest.java` | Tunjukkan struktur **Arrange – Act – Assert**, klik **Run**, dan perlihatkan output `SEMUA 8 UNIT TEST LULUS (0 gagal)` dengan `-ea`. |
+| **3:00 – 4:00** | `Main.java` | Tunjukkan contoh pengisian NIM/Nama/IPK/berkas pada 3 skenario di `Main.java`, klik **Run**, lalu tunjukkan output `[201 CREATED]`, `[400 BAD_REQUEST]` (`BR-01` & `FR-BEA-03`), dan `[200 OK]` rekap `DIAJUKAN`. |
+| **4:00 – 5:00** | Terminal (`git log`) & GitHub (`Actions`) | Jalankan `git log --graph --oneline --all` untuk memperlihatkan branch `feature/pengajuan-beasiswa` (4 commit bertahap) yang di-merge `--no-ff` ke `main`. Buka tab **Actions** di GitHub untuk menunjukkan pipeline CI: **Lint -> Test -> Build & Package JAR**. |
+
+---
+
+### D. Antisipasi Pertanyaan Dosen (Q&A)
+
+- **Kenapa memakai `InMemoryPengajuanRepository`, bukan database langsung?**
+  > Karena menggunakan *Repository Pattern* (interface `PengajuanRepository`), layer bisnis di `PengajuanBeasiswaService` terpisah dari mekanisme penyimpanan. Saat bermigrasi ke JDBC/ORM, cukup buat implementasi repository baru tanpa mengubah logika validasi.
+- **Kenapa unit test memakai `assert` bawaan Java (`-ea`)?**
+  > Agar ringan tanpa dependensi eksternal, bisa langsung dijalankan dengan JDK LTS di terminal maupun di GitHub Actions, namun tetap menerapkan pola standar *Arrange – Act – Assert*.
+- **Di mana enum `StatusPengajuan.DITOLAK` digunakan?**
+  > Pengajuan yang gagal aturan awal ditolak langsung sebelum masuk daftar antrean (`[400 BAD_REQUEST]`). Status `DITOLAK` tetap tersedia di model dan filter `listPengajuan` untuk mendukung tahap verifikasi admin (`FR-BEA-05`).
